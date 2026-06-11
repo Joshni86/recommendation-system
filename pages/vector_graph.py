@@ -4,6 +4,7 @@ import pandas as pd
 import plotly.express as px
 from sklearn.decomposition import PCA
 import numpy as np
+import warnings
 
 st.title("Vector Visualization")
 st.subheader("View your embeddings in a nice plot that uses PCA")
@@ -23,14 +24,32 @@ if st.button("Plot"):
         all_types = ["Query"] + ["Result" for _ in data["docs"]]
         
         # 3. Reduce Dimensions (768 -> 2)
-        # We handle the case where we have few points (min 2 for PCA)
-        n_components = min(2, len(all_vectors)) 
-        pca = PCA(n_components=n_components)
-        reduced_vectors = pca.fit_transform(np.array(all_vectors))
+        vector_matrix = np.array(all_vectors, dtype=float)
+        n_points = len(all_vectors)
+        n_components = min(2, n_points)
+
+        # Handle degenerate cases where PCA can produce runtime warnings
+        # (e.g., all vectors are identical -> zero total variance)
+        has_valid_shape = n_points >= 2 and vector_matrix.ndim == 2
+        has_finite_values = np.isfinite(vector_matrix).all()
+        has_variance = np.var(vector_matrix, axis=0).sum() > 0 if has_valid_shape else False
+
+        if has_valid_shape and has_finite_values and has_variance:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", RuntimeWarning)
+                pca = PCA(n_components=n_components)
+                reduced_vectors = pca.fit_transform(vector_matrix)
+
+            # Safety fallback in case PCA still returns non-finite values
+            if not np.isfinite(reduced_vectors).all():
+                reduced_vectors = np.zeros((n_points, 2), dtype=float)
+                st.info("Vectors were too similar for PCA. Showing an overlap plot instead.")
+        else:
+            reduced_vectors = np.zeros((n_points, 2), dtype=float)
+            st.info("Not enough variation to run PCA. Showing an overlap plot instead.")
         
         # 4. Create DataFrame for Plotly
-        df = pd.DataFrame(reduced_vectors, columns=["x", "y"] if n_components == 2 else ["x"])
-        if n_components == 1: df["y"] = 0 # Handle 1D case just in case
+        df = pd.DataFrame(reduced_vectors, columns=["x", "y"])
             
         df["label"] = all_labels
         df["type"] = all_types

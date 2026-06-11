@@ -1,8 +1,8 @@
 streamlit
-pymongo
+pymongo>=4.7,<5
 langchain
 langchain-google-genai
-langchain-mongodb
+langchain-mongodb>=0.2.0
 python-dotenv
 sentence-transformers
 langchain_community
